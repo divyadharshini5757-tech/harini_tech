@@ -10,6 +10,7 @@ app.use('/api/auth', require('./routes/auth'));
 app.use('/api/listings', require('./routes/listings'));
 app.use('/api/pickups', require('./routes/pickups'));
 app.use('/api/analytics', require('./routes/analytics'));
+app.use('/api/discovery', require('./routes/discovery'));
 require('./jobs/expiry').startExpiryJob();
 
 app.get('/health', async (req, res) => {
