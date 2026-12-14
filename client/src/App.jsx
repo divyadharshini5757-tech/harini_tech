@@ -3,13 +3,13 @@ import AdminPanel from './AdminPanel'
 import DonorPanel from './DonorPanel'
 import NgoPanel from './NgoPanel'
 import RegisterForm from './RegisterForm'
+import ImpactCards from './ImpactCards'
 
 const API = 'http://localhost:5000'
 
 // Reads the role out of the login token
 function decodeToken(token) {
   try {
-    
     const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
     return JSON.parse(atob(payload))
   } catch {
@@ -73,16 +73,19 @@ export default function App() {
   }
 
   return (
-    <form
-      onSubmit={handleLogin}
-      style={{ maxWidth: 360, margin: '60px auto', fontFamily: 'sans-serif', display: 'grid', gap: 12 }}
-    >
-      <h2>TECHFOOD Login</h2>
-      <input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-      <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-      <button type="submit">Log in</button>
-      {error && <p style={{ color: 'crimson' }}>{error}</p>}
-      <button type="button" onClick={() => setMode('register')}>Create an account</button>
-    </form>
+    <>
+      <form
+        onSubmit={handleLogin}
+        style={{ maxWidth: 360, margin: '60px auto 0', fontFamily: 'sans-serif', display: 'grid', gap: 12 }}
+      >
+        <h2>TECHFOOD Login</h2>
+        <input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        <button type="submit">Log in</button>
+        {error && <p style={{ color: 'crimson' }}>{error}</p>}
+        <button type="button" onClick={() => setMode('register')}>Create an account</button>
+      </form>
+      <ImpactCards />
+    </>
   )
 }
