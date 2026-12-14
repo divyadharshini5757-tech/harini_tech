@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import NgoPickups from './NgoPickups'
 
 const API = 'http://localhost:5000'
 
@@ -11,6 +12,7 @@ export default function NgoPanel({ onLogout }) {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(true)
+  const [reloadKey, setReloadKey] = useState(0)
 
   const token = localStorage.getItem('token')
   const authHeader = { Authorization: `Bearer ${token}` }
@@ -29,6 +31,7 @@ export default function NgoPanel({ onLogout }) {
         setListings([])
         return
       }
+      setError('')
       setListings(data)
     } catch {
       setError('Cannot reach the server. Is the backend running on port 5000?')
@@ -60,6 +63,7 @@ export default function NgoPanel({ onLogout }) {
         return
       }
       setSuccess(`Claimed. Pickup scheduled for ${fmt(data.scheduled_time)}`)
+      setReloadKey((k) => k + 1)
       loadAvailable()
     } catch {
       setError('Cannot reach the server.')
@@ -120,6 +124,8 @@ export default function NgoPanel({ onLogout }) {
           </tbody>
         </table>
       )}
+
+      <NgoPickups onLogout={onLogout} reloadKey={reloadKey} />
     </div>
   )
 }

@@ -9,6 +9,7 @@ const API = 'http://localhost:5000'
 // Reads the role out of the login token
 function decodeToken(token) {
   try {
+    
     const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
     return JSON.parse(atob(payload))
   } catch {

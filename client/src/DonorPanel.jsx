@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import DonorPickups from './DonorPickups'
 
 const API = 'http://localhost:5000'
 
@@ -172,6 +173,7 @@ export default function DonorPanel({ onLogout }) {
           </tbody>
         </table>
       )}
+      
     </div>
   )
 }
