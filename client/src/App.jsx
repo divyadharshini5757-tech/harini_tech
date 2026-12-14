@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import AdminPanel from './AdminPanel'
-
+import DonorPanel from './DonorPanel'
+import NgoPanel from './NgoPanel'
 const API = 'http://localhost:5000'
 
 // Reads the role out of the login token
@@ -52,6 +53,13 @@ export default function App() {
      if (user.role === 'admin') {
     return <AdminPanel onLogout={handleLogout} />
      }
+       if (user.role === 'donor') {
+    return <DonorPanel onLogout={handleLogout} />
+  }
+      if (user.role === 'ngo') {
+    return <NgoPanel onLogout={handleLogout} />
+  }
+  
     return (
       <div style={{ maxWidth: 360, margin: '60px auto', fontFamily: 'sans-serif' }}>
         <h2>Logged in</h2>
