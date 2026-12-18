@@ -6,7 +6,7 @@ import RegisterForm from './RegisterForm'
 import ImpactCards from './ImpactCards'
 import DiscoverPage from './DiscoverPage'
 
-const API = 'http://localhost:5000'
+const API = import.meta.env.VITE_API_URL || 'http://localhost:5000'
 
 // Reads the role out of the login token
 function decodeToken(token) {

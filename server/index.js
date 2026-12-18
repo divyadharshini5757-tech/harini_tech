@@ -4,7 +4,14 @@ const cors = require('cors');
 const pool = require('./db');
 
 const app = express();
-app.use(cors());
+const allowedOrigins = [
+  'http://localhost:5173',
+  process.env.FRONTEND_URL,
+]
+  .filter(Boolean)
+  .map((origin) => origin.replace(/\/$/, ''));
+
+app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/listings', require('./routes/listings'));

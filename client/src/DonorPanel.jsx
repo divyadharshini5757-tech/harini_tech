@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-const API = 'http://localhost:5000/api';
+const API = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 const emptyForm = {
   title: '',
@@ -31,8 +31,8 @@ export default function DonorPanel({ token: tokenProp }) {
   const load = async () => {
     try {
       const [l, p] = await Promise.all([
-        fetch(`${API}/listings/mine`, { headers }),
-        fetch(`${API}/pickups/incoming`, { headers }),
+        fetch(`${API}/api/listings/mine`, { headers }),
+        fetch(`${API}/api/pickups/incoming`, { headers }),
       ]);
       if (l.ok) setListings(await l.json());
       if (p.ok) setPickups(await p.json());
@@ -52,7 +52,7 @@ export default function DonorPanel({ token: tokenProp }) {
       return;
     }
     try {
-      const res = await fetch(`${API}/listings`, {
+      const res = await fetch(`${API}/api/listings`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -78,7 +78,7 @@ export default function DonorPanel({ token: tokenProp }) {
 
   const completePickup = async (id) => {
     try {
-      const res = await fetch(`${API}/pickups/${id}/complete`, { method: 'PATCH', headers });
+      const res = await fetch(`${API}/api/pickups/${id}/complete`, { method: 'PATCH', headers });
       const data = await res.json();
       setMsg(data.message || 'Updated');
       load();

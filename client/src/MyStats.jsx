@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import StatCard from './StatCard'
 
-const API = 'http://localhost:5000'
+const API = import.meta.env.VITE_API_URL || 'http://localhost:5000'
 const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 function Bars({ rows, labelOf, valueOf }) {
