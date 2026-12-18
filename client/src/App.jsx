@@ -1,91 +1,292 @@
-import { useState } from 'react'
-import AdminPanel from './AdminPanel'
-import DonorPanel from './DonorPanel'
-import NgoPanel from './NgoPanel'
-import RegisterForm from './RegisterForm'
-import ImpactCards from './ImpactCards'
-import DiscoverPage from './DiscoverPage'
+import { useEffect, useState } from 'react';
+import { apiFetch, decodeToken, getToken } from './api';
+import Navbar from './components/Navbar';
+import DishDetailModal from './components/DishDetailModal';
+import RestaurantDetailModal from './components/RestaurantDetailModal';
+import HomePage from './pages/HomePage';
+import DiscoverPage from './pages/DiscoverPage';
+import RestaurantsPage from './pages/RestaurantsPage';
+import SurplusPublicPage from './pages/SurplusPublicPage';
+import FavoritesPage from './pages/FavoritesPage';
+import ProfilePage from './pages/ProfilePage';
+import ImpactPage from './pages/ImpactPage';
+import AuthPage from './pages/AuthPage';
+import DonorDashboard from './pages/DonorDashboard';
+import NgoDashboard from './pages/NgoDashboard';
+import AdminDashboard from './pages/AdminDashboard';
 
-const API = import.meta.env.VITE_API_URL || 'http://localhost:5000'
+const GUEST_FAVS_KEY = 'techfood_guest_favs';
 
-// Reads the role out of the login token
-function decodeToken(token) {
+function loadGuestFavs() {
   try {
-    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
-    return JSON.parse(atob(payload))
+    return JSON.parse(localStorage.getItem(GUEST_FAVS_KEY)) || { dishIds: [], restaurantIds: [] };
   } catch {
-    return null
+    return { dishIds: [], restaurantIds: [] };
   }
 }
 
 export default function App() {
-  const [mode, setMode] = useState('login')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
   const [user, setUser] = useState(() => {
-    const t = localStorage.getItem('token')
-    return t ? decodeToken(t) : null
-  })
+    const token = getToken();
+    return token ? decodeToken(token) : null;
+  });
 
-  async function handleLogin(e) {
-    e.preventDefault()
-    setError('')
-    try {
-      const res = await fetch(`${API}/api/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      })
-      const data = await res.json()
-      if (!res.ok) {
-        setError(data.message || 'Login failed')
-        return
+  const [page, setPage] = useState(() => {
+    const token = getToken();
+    const u = token ? decodeToken(token) : null;
+    if (u?.role === 'admin') return 'admin';
+    if (u?.role === 'donor') return 'donor';
+    if (u?.role === 'ngo') return 'ngo';
+    return 'home';
+  });
+
+  const [discoveryPreset, setDiscoveryPreset] = useState({ mood: '', craving: '' });
+  const [selectedDish, setSelectedDish] = useState(null);
+  const [selectedRestaurantId, setSelectedRestaurantId] = useState(null);
+
+  // Favorites state (DB-synced for logged-in users, localStorage for guests)
+  const [favDishes, setFavDishes] = useState([]);
+  const [favRestaurants, setFavRestaurants] = useState([]);
+  const [guestFavIds, setGuestFavIds] = useState(loadGuestFavs);
+
+  async function refreshUserAndFavs(activeUser = user) {
+    if (activeUser) {
+      try {
+        const [me, favs] = await Promise.all([
+          apiFetch('/api/auth/me'),
+          apiFetch('/api/users/favorites'),
+        ]);
+        setUser((prev) => ({ ...prev, ...me }));
+        setFavDishes(favs.dishes || []);
+        setFavRestaurants(favs.restaurants || []);
+      } catch (e) {
+        if (e.status === 401) handleLogout();
       }
-      localStorage.setItem('token', data.token)
-      setUser(decodeToken(data.token))
-      setPassword('')
-    } catch {
-      setError('Cannot reach the server. Is the backend running on port 5000?')
+    } else {
+      // hydrate guest favorites from public endpoints
+      const ids = loadGuestFavs();
+      setGuestFavIds(ids);
+      if (ids.dishIds.length || ids.restaurantIds.length) {
+        Promise.all([
+          apiFetch('/api/discovery/search').catch(() => []),
+          apiFetch('/api/discovery/restaurants').catch(() => []),
+        ]).then(([allDishes, allRests]) => {
+          setFavDishes(allDishes.filter((d) => ids.dishIds.includes(d.dish_id)));
+          setFavRestaurants(allRests.filter((r) => ids.restaurantIds.includes(r.id)));
+        });
+      } else {
+        setFavDishes([]);
+        setFavRestaurants([]);
+      }
     }
   }
 
+  useEffect(() => {
+    refreshUserAndFavs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [Boolean(user)]);
+
+  function handleAuthSuccess(token, loggedInUser) {
+    localStorage.setItem('token', token);
+    const decoded = { ...decodeToken(token), ...loggedInUser };
+    setUser(decoded);
+    if (decoded.role === 'admin') setPage('admin');
+    else if (decoded.role === 'donor') setPage('donor');
+    else if (decoded.role === 'ngo') setPage('ngo');
+    else setPage('home');
+    refreshUserAndFavs(decoded);
+  }
+
   function handleLogout() {
-    localStorage.removeItem('token')
-    setUser(null)
-    setMode('login')
+    localStorage.removeItem('token');
+    setUser(null);
+    setPage('home');
   }
 
-  if (user) {
-    if (user.role === 'admin') return <AdminPanel onLogout={handleLogout} />
-    if (user.role === 'donor') return <DonorPanel onLogout={handleLogout} />
-    if (user.role === 'ngo') return <NgoPanel onLogout={handleLogout} />
-    return <DiscoverPage onLogout={handleLogout} />
+  function handleNavigate(target) {
+    if (target === 'discover') setDiscoveryPreset({ mood: '', craving: '' });
+    setPage(target);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  if (mode === 'register') {
-    return <RegisterForm onBack={() => setMode('login')} />
+  function handleLaunchDiscovery({ mood = '', craving = '' }) {
+    setDiscoveryPreset({ mood, craving });
+    setPage('discover');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  if (mode === 'discover') {
-    return <DiscoverPage onBack={() => setMode('login')} />
+  const isDishFav = (dishId) =>
+    user
+      ? favDishes.some((d) => d.dish_id === dishId)
+      : guestFavIds.dishIds.includes(dishId);
+
+  const isRestaurantFav = (restId) =>
+    user
+      ? favRestaurants.some((r) => r.id === restId)
+      : guestFavIds.restaurantIds.includes(restId);
+
+  async function handleToggleFavorite(itemType, itemId) {
+    if (user) {
+      try {
+        await apiFetch('/api/users/favorites', {
+          method: 'POST',
+          body: JSON.stringify({ item_type: itemType, item_id: itemId }),
+        });
+        const favs = await apiFetch('/api/users/favorites');
+        setFavDishes(favs.dishes || []);
+        setFavRestaurants(favs.restaurants || []);
+      } catch {
+        // ignore
+      }
+    } else {
+      const next = { ...guestFavIds };
+      if (itemType === 'dish') {
+        next.dishIds = next.dishIds.includes(itemId)
+          ? next.dishIds.filter((x) => x !== itemId)
+          : [...next.dishIds, itemId];
+      } else {
+        next.restaurantIds = next.restaurantIds.includes(itemId)
+          ? next.restaurantIds.filter((x) => x !== itemId)
+          : [...next.restaurantIds, itemId];
+      }
+      localStorage.setItem(GUEST_FAVS_KEY, JSON.stringify(next));
+      setGuestFavIds(next);
+      refreshUserAndFavs(null);
+    }
   }
+
+  const favoritesCount = user
+    ? favDishes.length + favRestaurants.length
+    : guestFavIds.dishIds.length + guestFavIds.restaurantIds.length;
 
   return (
     <>
-      <form
-        onSubmit={handleLogin}
-        style={{ maxWidth: 360, margin: '60px auto 0', fontFamily: 'sans-serif', display: 'grid', gap: 12 }}
-      >
-        <h2>TECHFOOD Login</h2>
-        <input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-        <button type="submit">Log in</button>
-        {error && <p style={{ color: 'crimson' }}>{error}</p>}
-        <button type="button" onClick={() => setMode('register')}>Create an account</button>
-        <button type="button" onClick={() => setMode('discover')}>Discover Food by Mood</button>
-      </form>
-      <ImpactCards />
+      <Navbar
+        user={user}
+        page={page}
+        onNavigate={handleNavigate}
+        onLogout={handleLogout}
+        favoritesCount={favoritesCount}
+      />
+
+      <main style={{ flex: 1 }}>
+        {page === 'home' && (
+          <HomePage
+            onNavigate={handleNavigate}
+            onLaunchDiscovery={handleLaunchDiscovery}
+            onSelectDish={setSelectedDish}
+            isDishFav={isDishFav}
+            onToggleFavorite={handleToggleFavorite}
+          />
+        )}
+
+        {page === 'discover' && (
+          <DiscoverPage
+            initialMood={discoveryPreset.mood}
+            initialCraving={discoveryPreset.craving}
+            onSelectDish={setSelectedDish}
+            onOpenRestaurant={setSelectedRestaurantId}
+            isDishFav={isDishFav}
+            onToggleFavorite={handleToggleFavorite}
+          />
+        )}
+
+        {page === 'home-food' && (
+          <DiscoverPage
+            homeFoodOnly
+            onSelectDish={setSelectedDish}
+            onOpenRestaurant={setSelectedRestaurantId}
+            isDishFav={isDishFav}
+            onToggleFavorite={handleToggleFavorite}
+          />
+        )}
+
+        {page === 'restaurants' && (
+          <RestaurantsPage
+            onOpenRestaurant={setSelectedRestaurantId}
+            isRestaurantFav={isRestaurantFav}
+            onToggleFavorite={handleToggleFavorite}
+          />
+        )}
+
+        {page === 'surplus' && (
+          <SurplusPublicPage user={user} onNavigate={handleNavigate} />
+        )}
+
+        {page === 'favorites' && (
+          <FavoritesPage
+            user={user}
+            favDishes={favDishes}
+            favRestaurants={favRestaurants}
+            onSelectDish={setSelectedDish}
+            onOpenRestaurant={setSelectedRestaurantId}
+            onToggleFavorite={handleToggleFavorite}
+            onNavigate={handleNavigate}
+          />
+        )}
+
+        {page === 'impact' && <ImpactPage />}
+
+        {page === 'profile' && (
+          <ProfilePage
+            user={user}
+            onProfileUpdated={(updated) => setUser((prev) => ({ ...prev, ...updated }))}
+          />
+        )}
+
+        {(page === 'auth-login' || page === 'auth-register') && (
+          <AuthPage
+            initialTab={page === 'auth-register' ? 'register' : 'login'}
+            onAuthSuccess={handleAuthSuccess}
+          />
+        )}
+
+        {page === 'donor' && user?.role === 'donor' && (
+          <DonorDashboard onLogout={handleLogout} />
+        )}
+
+        {page === 'ngo' && user?.role === 'ngo' && (
+          <NgoDashboard onLogout={handleLogout} />
+        )}
+
+        {page === 'admin' && user?.role === 'admin' && (
+          <AdminDashboard onLogout={handleLogout} />
+        )}
+      </main>
+
+      <footer className="footer">
+        <div className="container flex items-center justify-between flex-wrap gap-3">
+          <div>
+            <strong style={{ fontFamily: 'var(--font-display)', color: 'var(--text)' }}>TECHFOOD</strong> · Smart Food
+            Discovery (FreshRoute) &amp; Expiry-Aware Surplus Redistribution (FoodBridge)
+          </div>
+          <div className="flex gap-3 text-xs">
+            <span>Mood &amp; Cravings</span>
+            <span>•</span>
+            <span>Home Food</span>
+            <span>•</span>
+            <span>NGO Priority Matching</span>
+            <span>•</span>
+            <span>Zero Food Waste</span>
+          </div>
+        </div>
+      </footer>
+
+      <DishDetailModal
+        dish={selectedDish}
+        isFavorite={selectedDish ? isDishFav(selectedDish.dish_id) : false}
+        onToggleFavorite={handleToggleFavorite}
+        onOpenRestaurant={setSelectedRestaurantId}
+        onClose={() => setSelectedDish(null)}
+      />
+
+      <RestaurantDetailModal
+        restaurantId={selectedRestaurantId}
+        isRestaurantFavorite={selectedRestaurantId ? isRestaurantFav(selectedRestaurantId) : false}
+        onToggleFavorite={handleToggleFavorite}
+        onSelectDish={setSelectedDish}
+        onClose={() => setSelectedRestaurantId(null)}
+      />
     </>
-  )
+  );
 }
